@@ -1,6 +1,7 @@
 import os
 import re
 import json
+from time import perf_counter
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
@@ -8,12 +9,7 @@ from models import ConceptNode
 
 load_dotenv()
 
-api_key = os.getenv("OPENAI_API_KEY")
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    api_key=api_key,
-    temperature=0.1,
-)
+_LLM = None
 
 SYSTEM_PROMPT = (
     "You are a scientific analyst. Convert the provided research paper text "
@@ -30,6 +26,26 @@ SYSTEM_PROMPT = (
     "}}\n"
     "Each id must be unique within the tree. Keep labels under 60 characters."
 )
+
+
+def _get_llm() -> ChatOpenAI:
+    global _LLM
+    if _LLM is not None:
+        return _LLM
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError("OPENAI_API_KEY is not set. Add it to your environment or .env before uploading a paper.")
+
+    started = perf_counter()
+    print("[startup] creating OpenAI client", flush=True)
+    _LLM = ChatOpenAI(
+        model="gpt-4o-mini",
+        api_key=api_key,
+        temperature=0.1,
+    )
+    print(f"[startup] OpenAI client ready in {perf_counter() - started:.2f}s", flush=True)
+    return _LLM
 
 
 def _extract_json(text: str) -> str:
@@ -49,15 +65,18 @@ def generate_concept_tree(text: str) -> ConceptNode:
         ("system", SYSTEM_PROMPT),
         ("human", "Extracted paper text:\n\n{text}"),
     ])
-    chain = prompt | llm
-    response = chain.invoke({"text": text[:12000]})
+    print(f"[llm] sending {len(text)} characters to gpt-4o-mini", flush=True)
+    started = perf_counter()
+    chain = prompt | _get_llm()
+    response = chain.invoke({"text": text})
+    print(f"[llm] response received in {perf_counter() - started:.2f}s", flush=True)
 
     raw = _extract_json(response.content)
     try:
         data = json.loads(raw)
         return ConceptNode.model_validate(data)
     except Exception as e:
-        print(f"Error parsing Gemini response: {e}")
+        print(f"Error parsing LLM response: {e}")
         print(f"Raw response: {raw[:500]}")
         raise ValueError(f"Failed to generate valid concept tree: {e}")
 

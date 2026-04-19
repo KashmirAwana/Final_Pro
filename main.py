@@ -1,6 +1,7 @@
 import os
 import shutil
 from pathlib import Path
+from time import perf_counter
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -28,6 +29,39 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 gm = GraphManager(persist_directory=os.getenv("CHROMA_DIR", "./chroma_db"))
 
+CONTEXT_SECTION_ORDER = ("Abstract", "Introduction", "Methods", "Results", "Conclusion", "Full Content")
+MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", "6000"))
+MAX_SECTION_CHARS = int(os.getenv("MAX_SECTION_CHARS", "1800"))
+
+
+def _log_stage(filename: str, stage: str, started: float):
+    print(f"[upload:{filename}] {stage} in {perf_counter() - started:.2f}s", flush=True)
+
+
+def _build_context_text(sections: dict[str, str]) -> str:
+    chunks = []
+    total = 0
+
+    for name in CONTEXT_SECTION_ORDER:
+        content = sections.get(name)
+        if not content:
+            continue
+
+        cleaned = " ".join(content.split())
+        remaining = MAX_CONTEXT_CHARS - total
+        if remaining <= 0:
+            break
+
+        excerpt = cleaned[: min(MAX_SECTION_CHARS, remaining)]
+        if excerpt:
+            chunks.append(f"{name}:\n{excerpt}")
+            total += len(excerpt)
+
+    if not chunks:
+        return ""
+
+    return "\n\n".join(chunks)
+
 
 class ProcessResponse(BaseModel):
     status: str
@@ -40,26 +74,41 @@ async def upload_pdf(file: UploadFile = File(...)):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed")
 
+    request_started = perf_counter()
     file_path = UPLOAD_DIR / file.filename
+    print(f"[upload:{file.filename}] started", flush=True)
+
+    save_started = perf_counter()
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
+    _log_stage(file.filename, "saved upload", save_started)
 
     try:
+        parse_started = perf_counter()
         sections = extract_text_by_section(str(file_path))
+        _log_stage(file.filename, "parsed PDF", parse_started)
 
-        context_parts = [sections[s] for s in ("Abstract", "Introduction", "Conclusion") if s in sections]
-        if context_parts:
-            context_text = "\n\n".join(context_parts)
-        else:
-            context_text = "\n\n".join(sections.values())[:8000]
+        context_text = _build_context_text(sections)
+        print(
+            f"[upload:{file.filename}] using {len(context_text)} chars from sections: {', '.join(sections.keys())}",
+            flush=True,
+        )
 
+        llm_started = perf_counter()
         root_concept = generate_concept_tree(context_text)
+        _log_stage(file.filename, "generated concept tree", llm_started)
 
         paper_title = file_path.stem
         paper = PaperSchema(title=paper_title, root_concept=root_concept)
 
+        embed_started = perf_counter()
         gm.embed_and_store(paper)
+        _log_stage(file.filename, "embedded and stored concepts", embed_started)
+
+        link_started = perf_counter()
         gm.link_concepts(paper)
+        _log_stage(file.filename, "linked concepts", link_started)
+        _log_stage(file.filename, "finished request", request_started)
 
         return ProcessResponse(
             status="success",
@@ -67,7 +116,7 @@ async def upload_pdf(file: UploadFile = File(...)):
             paper_title=paper_title,
         )
     except Exception as e:
-        print(f"Error processing {file.filename}: {e}")
+        print(f"[upload:{file.filename}] failed after {perf_counter() - request_started:.2f}s: {e}", flush=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
