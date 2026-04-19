@@ -4,79 +4,64 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ScholarGraph | AI Knowledge Explorer</title>
-    <link rel="stylesheet" href="static/style.css">
+    <title>ScholarGraph</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:,">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+    <script src="config.js"></script>
 </head>
 
 <body>
-    <header>
-        <div class="logo">
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
             <h1>ScholarGraph</h1>
+            <p class="tagline">Research papers → knowledge graph</p>
         </div>
-        <div class="actions">
-            <button class="btn" onclick="fetchGraph()">Refresh Graph</button>
-        </div>
-    </header>
 
-    <div class="main-container" id="main-layout">
-        <button id="toggle-sidebar" class="sidebar-toggle" title="Toggle Sidebar">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+        <label for="file-input" id="drop-zone" class="upload-area">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="15 18 9 12 15 6"></polyline>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
             </svg>
-        </button>
+            <p class="upload-title">Upload PDF</p>
+            <p class="upload-sub">Drag &amp; drop or click to browse</p>
+            <input type="file" id="file-input" accept=".pdf" hidden>
+        </label>
 
-        <div class="sidebar" id="sidebar">
-            <div id="drop-zone" class="upload-area">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 0.5rem; opacity: 0.5;">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="17 8 12 3 7 8"></polyline>
-                    <line x1="12" y1="3" x2="12" y2="15"></line>
-                </svg>
-                <p style="margin: 0; font-size: 0.9rem; font-weight: 600;">Upload Research Paper</p>
-                <p style="margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--text-muted);">Drop PDF or click</p>
-                <input type="file" id="file-input" hidden accept=".pdf">
-            </div>
-
-            <div id="processing-status" style="display: none;">
-                <p id="status-text" style="font-size: 0.75rem; color: var(--accent); margin-bottom: 0.25rem;"></p>
-                <div
-                    style="height: 3px; width: 100%; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden;">
-                    <div id="progress-bar"
-                        style="height: 100%; width: 0%; background: var(--accent); transition: width 0.3s;"></div>
-                </div>
-            </div>
-
+        <div id="status" class="status" hidden>
+            <div class="spinner small"></div>
+            <span id="status-text">Processing…</span>
         </div>
 
-        <div class="content-area">
-            <div id="loader" class="loader">
-                <div class="spinner"></div>
-                <p style="margin-top: 1rem; color: var(--text-muted);">Generating Knowledge Graph...</p>
+        <div class="papers">
+            <div class="papers-header">
+                <span>Papers</span>
+                <button id="reset-btn" class="link-btn" title="Clear graph">Clear</button>
             </div>
-
-            <!-- Graph Controls -->
-            <div class="graph-controls">
-                <button class="control-btn" title="Zoom In" onclick="panZoom?.zoomIn()">+</button>
-                <button class="control-btn" title="Zoom Out" onclick="panZoom?.zoomOut()">-</button>
-                <button class="control-btn" title="Reset View"
-                    onclick="panZoom?.reset(); panZoom?.center(); panZoom?.fit();">⌂</button>
-            </div>
-
-            <div id="graph-container">
-                <div id="mermaid-output" class="mermaid">
-                    graph TD
-                    A[Upload a Research Paper] --> B[Generate Insight]
-                </div>
-            </div>
+            <ul id="paper-list" class="paper-list">
+                <li class="paper-empty">No papers yet</li>
+            </ul>
         </div>
-    </div>
+    </aside>
+
+    <main class="content">
+        <div class="graph-controls">
+            <button class="control-btn" title="Zoom in" onclick="panZoom?.zoomIn()">+</button>
+            <button class="control-btn" title="Zoom out" onclick="panZoom?.zoomOut()">−</button>
+            <button class="control-btn" title="Fit" onclick="fitGraph()">⌂</button>
+        </div>
+
+        <div id="graph" class="graph">
+            <div id="mermaid-output" class="mermaid">graph TD
+    A["Upload a paper to begin"]</div>
+        </div>
+    </main>
 
     <div id="notification" class="notification"></div>
 
@@ -89,135 +74,102 @@
                 htmlLabels: true,
                 curve: 'basis',
                 useMaxWidth: false,
-                padding: 40,
-                nodeSpacing: 150,
-                rankSpacing: 150
+                padding: 30,
+                nodeSpacing: 80,
+                rankSpacing: 90
             },
             themeVariables: {
                 darkMode: true,
-                background: '#020617',
+                background: '#0b1220',
                 primaryColor: '#1e293b',
-                primaryTextColor: '#ffffff',
-                primaryBorderColor: '#818cf8',
-                lineColor: '#64748b',
-                fontSize: '24px',  /* Increased for clear visibility */
+                primaryTextColor: '#f8fafc',
+                primaryBorderColor: '#6366f1',
+                lineColor: '#475569',
+                fontSize: '16px',
                 fontFamily: 'Inter, sans-serif'
             }
         });
 
-        const mainLayout = document.getElementById('main-layout');
-        const sidebar = document.getElementById('sidebar');
-        const toggleBtn = document.getElementById('toggle-sidebar');
         const dropZone = document.getElementById('drop-zone');
         const fileInput = document.getElementById('file-input');
-        const loader = document.getElementById('loader');
         const mermaidOutput = document.getElementById('mermaid-output');
+        const status = document.getElementById('status');
+        const statusText = document.getElementById('status-text');
+        const resetBtn = document.getElementById('reset-btn');
         let panZoom = null;
 
-        // Toggle Sidebar
-        toggleBtn.onclick = () => {
-            sidebar.classList.toggle('collapsed');
-            mainLayout.classList.toggle('sidebar-collapsed');
-
-            // Flip arrow icon
-            const polyline = toggleBtn.querySelector('polyline');
-            if (sidebar.classList.contains('collapsed')) {
-                polyline.setAttribute('points', '9 18 15 12 9 6');
-            } else {
-                polyline.setAttribute('points', '15 18 9 12 15 6');
-            }
-
-            // Handle resizing of graph
-            setTimeout(() => {
-                if (panZoom) {
-                    panZoom.resize();
-                    panZoom.fit();
-                    panZoom.center();
-                }
-            }, 350);
-        };
-
-        dropZone.onclick = () => fileInput.click();
-
         fileInput.onchange = (e) => {
-            if (e.target.files.length > 0) processFile(e.target.files[0]);
+            if (e.target.files.length) processFile(e.target.files[0]);
         };
 
-        dropZone.ondragover = (e) => {
-            e.preventDefault();
-            dropZone.classList.add('dragging');
-        };
-
-        dropZone.ondragleave = () => {
-            dropZone.classList.remove('dragging');
-        };
-
+        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('dragging'); };
+        dropZone.ondragleave = () => dropZone.classList.remove('dragging');
         dropZone.ondrop = (e) => {
             e.preventDefault();
             dropZone.classList.remove('dragging');
-            if (e.dataTransfer.files.length > 0) processFile(e.dataTransfer.files[0]);
+            if (e.dataTransfer.files.length) processFile(e.dataTransfer.files[0]);
         };
 
+        resetBtn.onclick = async () => {
+            if (!confirm('Clear all processed papers?')) return;
+            await fetch(API('/reset'), { method: 'POST' });
+            await fetchGraph();
+            await fetchPapers();
+            notify('Graph cleared');
+        };
+
+        function setStatus(msg, show) {
+            status.hidden = !show;
+            if (show) statusText.textContent = msg;
+        }
+
         async function processFile(file) {
-            const formData = new FormData();
-            formData.append('file', file);
-
-            loader.style.display = 'block';
-            mermaidOutput.style.opacity = '0';
-
+            const fd = new FormData();
+            fd.append('file', file);
+            setStatus(`Processing ${file.name}…`, true);
             try {
-                const response = await fetch('/upload', {
-                    method: 'POST',
-                    body: formData
-                });
-
-                if (!response.ok) throw new Error(await response.text());
-
-                const data = await response.json();
-                showNotification(`Success: ${data.message}`);
-                fetchGraph();
+                const res = await fetch(API('/upload'), { method: 'POST', body: fd });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Upload failed');
+                notify(`Added: ${data.paper_title}`);
+                await fetchGraph();
+                await fetchPapers();
             } catch (err) {
-                showNotification(`Error: ${err.message}`, true);
-                loader.style.display = 'none';
-                mermaidOutput.style.opacity = '1';
+                notify(err.message, true);
+            } finally {
+                setStatus('', false);
+                fileInput.value = '';
             }
+        }
+
+        async function fetchPapers() {
+            try {
+                const res = await fetch(API('/papers'));
+                const { papers } = await res.json();
+                const list = document.getElementById('paper-list');
+                if (!papers.length) {
+                    list.innerHTML = '<li class="paper-empty">No papers yet</li>';
+                    return;
+                }
+                list.innerHTML = papers.map(p => `<li>${escapeHtml(p)}</li>`).join('');
+            } catch {}
         }
 
         async function fetchGraph() {
             try {
-                const response = await fetch('/graph/mermaid');
-                const data = await response.json();
-
-                if (!data.mermaid || data.mermaid.trim() === "") {
-                    console.warn("Empty mermaid graph received");
-                    return;
-                }
-
-                if (panZoom) {
-                    panZoom.destroy();
-                    panZoom = null;
-                }
-
-                // Clear previous content
-                mermaidOutput.innerHTML = "";
-
-                // Create a temporary element for rendering to avoid conflicts
-                const tempId = 'temp-graph-' + Date.now();
-                const { svg } = await mermaid.render(tempId, data.mermaid);
-
+                const res = await fetch(API('/graph/mermaid'));
+                const data = await res.json();
+                if (!data.mermaid) return;
+                if (panZoom) { panZoom.destroy(); panZoom = null; }
+                mermaidOutput.innerHTML = '';
+                const { svg } = await mermaid.render('mg-' + Date.now(), data.mermaid);
                 mermaidOutput.innerHTML = svg;
-                loader.style.display = 'none';
-                mermaidOutput.style.opacity = '1';
-
-                const svgElement = mermaidOutput.querySelector('svg');
-                svgElement.id = 'mermaid-svg-element';
-                svgElement.style.width = '100%';
-                svgElement.style.height = '100%';
-                svgElement.style.maxWidth = 'none';
-
-                // Allow layout to stabilize
+                const svgEl = mermaidOutput.querySelector('svg');
+                svgEl.style.width = '100%';
+                svgEl.style.height = '100%';
+                svgEl.style.maxWidth = 'none';
                 setTimeout(() => {
-                    panZoom = svgPanZoom(svgElement, {
+                    panZoom = svgPanZoom(svgEl, {
                         zoomEnabled: true,
                         controlIconsEnabled: false,
                         fit: true,
@@ -225,25 +177,35 @@
                         minZoom: 0.05,
                         maxZoom: 20
                     });
-                }, 100);
-
+                }, 80);
             } catch (err) {
-                console.error('Failed to fetch graph:', err);
-                loader.style.display = 'none';
-                showNotification('Failed to render graph', true);
+                console.error(err);
+                notify('Failed to render graph', true);
             }
         }
 
-        function showNotification(msg, isError = false) {
-            const n = document.getElementById('notification');
-            n.textContent = msg;
-            n.style.borderLeftColor = isError ? '#ef4444' : '#10b981';
-            n.classList.add('show');
-            setTimeout(() => n.classList.remove('show'), 3000);
+        function fitGraph() {
+            if (!panZoom) return;
+            panZoom.resize();
+            panZoom.fit();
+            panZoom.center();
         }
 
-        // Initial fetch
+        function notify(msg, isError = false) {
+            const n = document.getElementById('notification');
+            n.textContent = msg;
+            n.dataset.kind = isError ? 'error' : 'ok';
+            n.classList.add('show');
+            clearTimeout(notify._t);
+            notify._t = setTimeout(() => n.classList.remove('show'), 3000);
+        }
+
+        function escapeHtml(s) {
+            return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
         fetchGraph();
+        fetchPapers();
     </script>
 </body>
 

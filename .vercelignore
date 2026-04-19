@@ -1,0 +1,12 @@
+*.py
+requirements.txt
+.venv
+chroma_db
+uploads
+samples
+__pycache__
+.env
+.env.local
+observation_report.pdf
+render.yaml
+.git

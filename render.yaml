@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: scholargraph-api
+    runtime: python
+    plan: starter           # free tier won't fit torch + chromadb in memory
+    region: oregon
+    pythonVersion: "3.12"
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /papers
+    autoDeploy: true
+    disk:
+      name: chroma-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false          # set manually in Render dashboard
+      - key: ALLOWED_ORIGINS
+        sync: false          # e.g. https://your-app.vercel.app
+      - key: CHROMA_DIR
+        value: /var/data/chroma_db
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: HF_HOME
+        value: /var/data/hf_cache
+      - key: TRANSFORMERS_CACHE
+        value: /var/data/hf_cache

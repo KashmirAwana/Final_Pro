@@ -76,6 +76,47 @@ Now, open your browser and go to:
 
 ---
 
+## Deploying (Render + Vercel)
+
+The backend runs on **Render** (FastAPI + ChromaDB + torch), the frontend on **Vercel**
+(static `index.html` + `style.css` + `config.js`).
+
+### 1. Push to GitHub
+```bash
+git add -A
+git commit -m "Prepare for Render + Vercel deploy"
+git push origin main
+```
+
+### 2. Backend → Render
+1. Go to <https://dashboard.render.com> → **New +** → **Blueprint**.
+2. Connect the `Scholar_Paper` repo. Render will read `render.yaml` and scaffold a `scholargraph-api` web service with a 1 GB persistent disk mounted at `/var/data`.
+3. Under the service's **Environment** tab, set:
+   - `OPENAI_API_KEY` = your key.
+   - `ALLOWED_ORIGINS` = your Vercel URL (set after step 3). Use `*` for now if unknown.
+4. Click **Create Blueprint**. First build takes ~8–12 min (torch + transformers download).
+5. Once `GET https://scholargraph-api.onrender.com/papers` returns `{"papers":[]}`, the backend is live. Copy that URL.
+
+### 3. Frontend → Vercel
+1. Go to <https://vercel.com/new> → import the same repo.
+2. Framework preset: **Other**. Build command auto-picks up from `vercel.json`.
+3. Under **Environment Variables**, add `API_BASE` = the Render URL from step 2 (e.g. `https://scholargraph-api.onrender.com`).
+4. Click **Deploy**. Vercel runs `build_frontend.sh` which writes that URL into `static/config.js`, then publishes `static/`.
+5. After deploy, copy the Vercel URL and go back to Render → set `ALLOWED_ORIGINS` to that exact URL, then redeploy the backend.
+
+### 4. Verify
+Open the Vercel URL, drag in a PDF. The browser should call `https://<render-url>/upload` and the graph should render.
+
+### Local development
+Runs exactly as before with everything on one host:
+```bash
+source .venv/bin/activate
+python main.py
+# → http://localhost:8000
+```
+
+---
+
 ## Tech Stack
 
 - **LLM**: GPT-4o-mini (via LangChain)
